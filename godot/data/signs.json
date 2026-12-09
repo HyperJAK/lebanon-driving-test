@@ -1,0 +1,90 @@
+{
+ "stop": {
+  "name": "Stop",
+  "meaning": "Come to a complete stop at the line and give way before continuing"
+ },
+ "yield": {
+  "name": "Give way",
+  "meaning": "Give way to traffic on the road you are entering"
+ },
+ "noEntry": {
+  "name": "No entry",
+  "meaning": "Vehicles must not enter this road"
+ },
+ "speed30": {
+  "name": "Speed limit 30",
+  "meaning": "Maximum speed 30 km/h"
+ },
+ "speed50": {
+  "name": "Speed limit 50",
+  "meaning": "Maximum speed 50 km/h"
+ },
+ "speed80": {
+  "name": "Speed limit 80",
+  "meaning": "Maximum speed 80 km/h"
+ },
+ "speed100": {
+  "name": "Speed limit 100",
+  "meaning": "Maximum speed 100 km/h"
+ },
+ "roundabout": {
+  "name": "Roundabout",
+  "meaning": "Mandatory roundabout: drive around it in the direction of the arrows"
+ },
+ "pedestrian": {
+  "name": "Pedestrian crossing",
+  "meaning": "Pedestrian crossing: slow down and give way to pedestrians"
+ },
+ "school": {
+  "name": "School zone / children",
+  "meaning": "Children likely to cross: slow down and be ready to stop"
+ },
+ "noParking": {
+  "name": "No parking",
+  "meaning": "Parking is forbidden (stopping briefly is allowed)"
+ },
+ "noStopping": {
+  "name": "No stopping",
+  "meaning": "Stopping and parking are both forbidden"
+ },
+ "noOvertaking": {
+  "name": "No overtaking",
+  "meaning": "Overtaking other vehicles is forbidden"
+ },
+ "noUturn": {
+  "name": "No U-turn",
+  "meaning": "U-turns are forbidden"
+ },
+ "keepRight": {
+  "name": "Keep right",
+  "meaning": "Pass on the right side of the obstacle or island"
+ },
+ "priority": {
+  "name": "Priority road",
+  "meaning": "You have priority at the coming junctions"
+ },
+ "signals": {
+  "name": "Traffic signals ahead",
+  "meaning": "Traffic lights ahead: be ready to stop"
+ },
+ "slippery": {
+  "name": "Slippery road",
+  "meaning": "Road may be slippery: reduce speed, avoid harsh braking"
+ },
+ "steepHill": {
+  "name": "Steep descent",
+  "meaning": "Steep hill: use a low gear and control your speed"
+ },
+ "hairpin": {
+  "name": "Dangerous bends",
+  "meaning": "Series of dangerous bends ahead"
+ },
+ "noHorn": {
+  "name": "No horn",
+  "meaning": "Use of the horn is forbidden (e.g. near hospitals)"
+ },
+ "oneWay": {
+  "name": "One way",
+  "meaning": "One-way road in the direction of the arrow"
+ }
+}

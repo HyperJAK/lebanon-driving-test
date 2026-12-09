@@ -1,0 +1,182 @@
+{
+ "touchLine": {
+  "pts": 6,
+  "text": "Touching a boundary line"
+ },
+ "touchCone": {
+  "pts": 6,
+  "text": "Shaking / touching a cone"
+ },
+ "wheelspin": {
+  "pts": 7,
+  "text": "Speed during take-off (wheelspin, revving against the brake)"
+ },
+ "speedTamper": {
+  "pts": 3,
+  "text": "Tampering with speed (too fast for the circuit)"
+ },
+ "wrongGear": {
+  "pts": 7,
+  "text": "Driving in an inappropriate gear / shifting while moving"
+ },
+ "unsafeStop": {
+  "pts": 5,
+  "text": "Vehicle not left safe (handbrake → P → engine off, in that order)"
+ },
+ "noInspect": {
+  "pts": 1,
+  "text": "Did not inspect the vehicle (body and tires)"
+ },
+ "prepOrder": {
+  "pts": 4,
+  "text": "Seat → mirrors → steering wheel → seatbelt → dashboard sequence not respected"
+ },
+ "startOrder": {
+  "pts": 4,
+  "text": "Start sequence not respected (brake, engine, D, release handbrake)"
+ },
+ "showMe": {
+  "pts": 6,
+  "text": "Wrong Show Me / Tell Me answer"
+ },
+ "bumperOverStop": {
+  "pts": 7,
+  "text": "Front bumper crossed the stop line"
+ },
+ "stopTooEarly": {
+  "pts": 3,
+  "text": "Stopped more than 1 m before the stop line"
+ },
+ "angledNoHazard": {
+  "pts": 4,
+  "text": "No hazard lights when entering angled parking"
+ },
+ "angledTime": {
+  "pts": 3,
+  "text": "Angled parking took more than 30 seconds"
+ },
+ "angledNoSignal": {
+  "pts": 5,
+  "text": "No turn signal when leaving angled parking"
+ },
+ "angledNoBlind": {
+  "pts": 4,
+  "text": "Blind spots not checked when leaving angled parking"
+ },
+ "uturnNoHazard": {
+  "pts": 4,
+  "text": "No hazard lights during the U-turn"
+ },
+ "uturnTime": {
+  "pts": 5,
+  "text": "U-turn took more than 30 seconds"
+ },
+ "uturnSameArc": {
+  "pts": 3,
+  "text": "Moved forward and backward on the same steering direction in the U-turn"
+ },
+ "zigzag": {
+  "pts": 3,
+  "text": "Stopped inside the zigzag or took more than 20 seconds"
+ },
+ "parallelSignalOrder": {
+  "pts": 4,
+  "text": "Signal then hazards not used in the right order before parallel parking"
+ },
+ "parallelTime": {
+  "pts": 3,
+  "text": "Parallel parking took more than 30 seconds"
+ },
+ "parallelNotSecured": {
+  "pts": 2,
+  "text": "Engine not stopped / not in P after parking"
+ },
+ "parallelNoSignal": {
+  "pts": 5,
+  "text": "No turn signal when leaving the parallel spot"
+ },
+ "parallelNoBlind": {
+  "pts": 4,
+  "text": "Blind spots not checked when leaving the parallel spot"
+ },
+ "speeding": {
+  "pts": 3,
+  "text": "Speeding above the posted limit"
+ },
+ "speedingBad": {
+  "pts": 6,
+  "text": "Speeding more than 20 km/h over the limit"
+ },
+ "stopSign": {
+  "pts": 7,
+  "text": "Did not come to a full stop at the STOP sign"
+ },
+ "noYieldPed": {
+  "pts": 7,
+  "text": "Did not give way to a pedestrian on the crossing"
+ },
+ "noBelt": {
+  "pts": 5,
+  "text": "Driving without a seatbelt"
+ },
+ "noSignalTurn": {
+  "pts": 4,
+  "text": "Turned without using the indicator"
+ },
+ "wrongSide": {
+  "pts": 6,
+  "text": "Driving on the wrong side of the road"
+ },
+ "noLights": {
+  "pts": 4,
+  "text": "Driving at night without headlights"
+ },
+ "dazzle": {
+  "pts": 3,
+  "text": "High beam dazzling oncoming traffic"
+ },
+ "tailgating": {
+  "pts": 3,
+  "text": "Following too closely (less than 2 seconds)"
+ },
+ "rollback": {
+  "pts": 4,
+  "text": "Rolled back on the hill start"
+ },
+ "noYield": {
+  "pts": 6,
+  "text": "Failed to give way (priority)"
+ },
+ "harshBrake": {
+  "pts": 5,
+  "text": "Harsh braking in an emergency (risk of losing control)"
+ },
+ "noHazardEmergency": {
+  "pts": 3,
+  "text": "Hazard lights not used when stopped in an emergency"
+ },
+ "blockEmergency": {
+  "pts": 6,
+  "text": "Did not make way for the emergency vehicle"
+ },
+ "noMergeCheck": {
+  "pts": 4,
+  "text": "Merged without indicator / mirror and blind-spot check"
+ },
+ "slowMerge": {
+  "pts": 3,
+  "text": "Merged too slowly onto the highway"
+ },
+ "quizWrong": {
+  "pts": 2,
+  "text": "Wrong answer to the instructor's question"
+ },
+ "horn": {
+  "pts": 1,
+  "text": "Unnecessary use of the horn"
+ },
+ "exitArea": {
+  "pts": 4,
+  "text": "Vehicle kept in the exam area (did not leave the circuit as instructed)"
+ }
+}

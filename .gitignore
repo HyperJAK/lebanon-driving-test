@@ -1,0 +1,12 @@
+# Godot cache and test screenshots (rebuilt automatically)
+godot/.godot/
+godot/tools/shots/
+# Large source downloads, not needed to play (re-download them, see CREDITS.md):
+#  - original Sketchfab car files (the game uses the optimised copies in assets/cars/game and godot/assets/cars)
+#  - Quaternius character packs (the game uses the converted godot/assets/peds)
+assets/cars/*.glb
+godot/assets/people/
+# local / temporary
+.claude/settings.local.json
+__pycache__/
+*.tmp

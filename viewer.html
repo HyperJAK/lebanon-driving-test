@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Car model viewer</title>
+<style>
+  body { margin: 0; background: #15181d; color: #ddd; font: 13px system-ui; overflow: hidden; }
+  #info { position: fixed; left: 8px; top: 8px; white-space: pre; background: #000a; padding: 8px; border-radius: 6px; }
+  #nav { position: fixed; right: 8px; top: 8px; }
+  #nav a { color: #9cf; margin-left: 10px; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="info">loading…</div>
+<div id="nav">view: <a href="?view=side">side</a><a href="?view=top">top</a><a href="?view=front">3/4</a><a href="?wheels=1&view=side">wheels only</a> · one car: viewer.html?car=picanto</div>
+<script type="module">
+// Shows every car in CARS in a row (front of each car points right) so you can check
+// orientation, scale, paint and detected wheels after adding a model. Open /viewer.html.
+import * as THREE from 'three';
+import { CARS, buildCarMesh, applyModel } from './src/cars.js';
+import { createPipeline, applyEnvironment } from './src/gfx.js';
+
+const q = new URLSearchParams(location.search), view = q.get('view') || 'side';
+const one = q.get('car'), LIST = one ? CARS.filter(c => c.id === one) : CARS;
+const scene = new THREE.Scene(), gap = 6.5, n = LIST.length;
+const camera = new THREE.PerspectiveCamera(view === 'top' ? 40 : 22, 1, 0.1, 500);
+const { renderer, render } = createPipeline(document.createElement('canvas'), scene, camera);
+document.body.prepend(renderer.domElement);
+await applyEnvironment(renderer, scene, false);
+scene.background = new THREE.Color(0x2a2e35);
+const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(10, 20, 15); scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 40), new THREE.MeshStandardMaterial({ color: 0x3a3f47 }));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const lines = [];
+await Promise.all(LIST.map(async (spec, i) => {
+  const car = { mesh: buildCarMesh(spec) };
+  car.mesh.root.position.x = (i - (n - 1) / 2) * gap;
+  car.mesh.root.rotation.y = Math.PI / 2;           // car front -> +x (screen right)
+  scene.add(car.mesh.root);
+  const ok = await applyModel(car, spec);
+  const M = car.mesh;
+  if (q.get('wheels') && M.model) M.model.children.forEach(c => { if (c.name !== '__wheel') c.visible = false; });
+  // spec footprint outline (what the physics uses)
+  const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(spec.W, spec.H, spec.L)), new THREE.LineBasicMaterial({ color: 0xffcc00 }));
+  box.position.y = spec.H / 2; M.root.add(box);
+  const w = M.modelWheels || [];
+  lines[i] = `${String(i + 1).padStart(2)} ${spec.id.padEnd(12)} ${ok ? 'model' : 'built-in'}  wheels:${w.length} ` +
+    w.map(p => `${p.userData.front ? 'F' : 'R'}(${p.position.x.toFixed(2)},${p.position.z.toFixed(2)})`).join(' ');
+}));
+document.getElementById('info').textContent = 'cars left→right (yellow box = physics size)\n' + lines.join('\n');
+const span = n * gap;
+const aspect = innerWidth / innerHeight;
+camera.aspect = aspect; camera.updateProjectionMatrix();
+if (view === 'top') { camera.position.set(0, span * 0.62 / aspect + 8, 0.01); camera.lookAt(0, 0, 0); }
+else if (view === 'front') { camera.position.set(span * 0.1, 6, 38 + span * 0.9); camera.lookAt(0, 0.8, 0); camera.fov = 30; camera.updateProjectionMatrix(); }
+else { camera.position.set(0, 1.2, span * 1.3 / aspect + 6); camera.lookAt(0, 0.8, 0); }
+if (one) { // single car: side view (top half) + top-down view (bottom half)
+  const L = LIST[0].L, W = innerWidth, H = innerHeight, cam2 = camera.clone();
+  camera.fov = cam2.fov = 25; camera.aspect = cam2.aspect = W / (H / 2);
+  camera.position.set(0, 1, L * 3.4 / Math.min(1, camera.aspect) + 2); camera.lookAt(0, 0.75, 0); camera.updateProjectionMatrix();
+  cam2.position.set(0, L * 3.6 / Math.min(1, cam2.aspect) + 2, 0.001); cam2.lookAt(0, 0, 0); cam2.updateProjectionMatrix();
+  renderer.setScissorTest(true);
+  renderer.setViewport(0, H / 2, W, H / 2); renderer.setScissor(0, H / 2, W, H / 2); renderer.render(scene, camera);
+  renderer.setViewport(0, 0, W, H / 2); renderer.setScissor(0, 0, W, H / 2); renderer.render(scene, cam2);
+} else render();
+window.redraw = render;
+</script>
+</body>
+</html>

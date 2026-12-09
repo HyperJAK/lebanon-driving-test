@@ -1,0 +1,105 @@
+{
+ "_doc": "Per-car options for prepare_car.py. src = optimised copy in ../assets/cars/game (made by the web version tools/optimize_cars.py). Coordinates in wheelTemplate are glTF space (x, y up, z forward). paint/hide = regex.",
+ "picanto": {
+  "src": "picanto.glb",
+  "L": 3.6,
+  "wheelR": 0.3,
+  "paint": "^P_CarPaint$"
+ },
+ "picanto_mk1": {
+  "src": "picanto_mk1.glb",
+  "L": 3.5,
+  "wheelR": 0.29,
+  "paint": "^am5eunew1$",
+  "matColors": {
+   "am5eunew1_chrome": [
+    "#d0d0d0",
+    1,
+    0.15
+   ],
+   "am5eunew1_grey2": [
+    "#7d8086",
+    0.8,
+    0.35
+   ],
+   "am5eunew1_badges": [
+    "#c0c0c0",
+    1,
+    0.2
+   ],
+   "am5eunew1_mirror": [
+    "#c0c4c8",
+    1,
+    0.05
+   ]
+  },
+  "wheelTemplate": {
+   "match": "ezopicanto_(wheels|tires)",
+   "pos": [
+    [
+     0.68,
+     0.36,
+     1.43
+    ],
+    [
+     -0.68,
+     0.36,
+     1.43
+    ],
+    [
+     0.68,
+     0.36,
+     -0.94
+    ],
+    [
+     -0.68,
+     0.36,
+     -0.94
+    ]
+   ]
+  }
+ },
+ "hatch": {
+  "src": "hatch.glb",
+  "L": 3.81,
+  "wheelR": 0.31,
+  "paint": "^Paint",
+  "hide": "Sparco|Damd|Styling_Package|Modellista|Kosei|Garnish|Sports_Grill|Secret_Tray|TRD",
+  "mirrorX": true
+ },
+ "sedan": {
+  "src": "sedan.glb",
+  "L": 4.62,
+  "wheelR": 0.32,
+  "paint": "^main_paint"
+ },
+ "taxi": {
+  "src": "taxi.glb",
+  "L": 4.73,
+  "wheelR": 0.33,
+  "modelRotY": 180,
+  "autoColor": {
+   "body": "#f1ede2",
+   "belt": 0.6
+  }
+ },
+ "sclass": {
+  "src": "sclass.glb",
+  "L": 5.11,
+  "wheelR": 0.34,
+  "paint": "^Paint$",
+  "modelRotY": 180
+ },
+ "suv": {
+  "src": "suv.glb",
+  "L": 4.95,
+  "wheelR": 0.4,
+  "paint": "^body$"
+ },
+ "pickup": {
+  "src": "pickup.glb",
+  "L": 4.69,
+  "wheelR": 0.36,
+  "lift": 0.3
+ }
+}

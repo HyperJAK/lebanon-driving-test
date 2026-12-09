@@ -1,0 +1,265 @@
+{
+ "_doc": "Car catalogue. Units: metres, kg, kW, Nm, degrees. model = res:// glb made by tools/blender/prepare_car.py (needs nodes BODY + WHEEL_FL/FR/RL/RR). drive: fwd | rwd | awd. gears = automatic ratios, final = final drive.",
+ "picanto": {
+  "name": "Kia Picanto GT-Line",
+  "type": "2024 city hatchback",
+  "model": "res://assets/cars/picanto.glb",
+  "L": 3.6,
+  "W": 1.6,
+  "H": 1.49,
+  "wheelbase": 2.4,
+  "track": 1.42,
+  "wheelR": 0.3,
+  "mass": 960,
+  "power": 62,
+  "torque": 122,
+  "drive": "fwd",
+  "gears": [
+   2.92,
+   1.55,
+   1.0,
+   0.7
+  ],
+  "final": 4.4,
+  "steerMax": 36,
+  "maxRpm": 6300,
+  "eye": [
+   0.33,
+   1.17,
+   -0.3
+  ],
+  "steering": "^P_(SW_ST|Leather_Dots|Leather_Smo|SWW_Normal|Leather_Grey)$",
+  "mirrors": {
+   "side": [
+    0.87,
+    1.0,
+    0.6
+   ],
+   "inner": [
+    0.0,
+    1.28,
+    0.3
+   ]
+  }
+ },
+ "picanto_mk1": {
+  "name": "Kia Picanto (2008)",
+  "type": "Older city hatchback",
+  "model": "res://assets/cars/picanto_mk1.glb",
+  "L": 3.5,
+  "W": 1.6,
+  "H": 1.48,
+  "wheelbase": 2.37,
+  "track": 1.38,
+  "wheelR": 0.29,
+  "mass": 900,
+  "power": 48,
+  "torque": 97,
+  "drive": "fwd",
+  "gears": [
+   2.92,
+   1.55,
+   1.0,
+   0.7
+  ],
+  "final": 4.6,
+  "steerMax": 36,
+  "maxRpm": 6000,
+  "mirrors": {
+   "side": [
+    0.86,
+    1.0,
+    0.53
+   ]
+  },
+  "eye": [
+   0.33,
+   1.15,
+   -0.32
+  ]
+ },
+ "hatch": {
+  "name": "Toyota Vitz RS",
+  "type": "Sport hatchback",
+  "model": "res://assets/cars/hatch.glb",
+  "L": 3.81,
+  "W": 1.7,
+  "H": 1.52,
+  "wheelbase": 2.46,
+  "track": 1.46,
+  "wheelR": 0.31,
+  "mass": 1050,
+  "power": 80,
+  "torque": 141,
+  "drive": "fwd",
+  "gears": [
+   3.6,
+   2.3,
+   1.6,
+   1.2,
+   1.0,
+   0.82
+  ],
+  "final": 4.2,
+  "steerMax": 35,
+  "maxRpm": 6600
+ },
+ "sedan": {
+  "name": "Toyota Corolla",
+  "type": "Family sedan",
+  "model": "res://assets/cars/sedan.glb",
+  "L": 4.62,
+  "W": 1.78,
+  "H": 1.47,
+  "wheelbase": 2.7,
+  "track": 1.52,
+  "wheelR": 0.32,
+  "mass": 1280,
+  "power": 97,
+  "torque": 160,
+  "drive": "fwd",
+  "gears": [
+   3.4,
+   2.0,
+   1.36,
+   1.0,
+   0.78
+  ],
+  "final": 4.0,
+  "steerMax": 34,
+  "maxRpm": 6400,
+  "eye": [
+   0.38,
+   1.14,
+   -0.02
+  ],
+  "steering": "^M_Steering_wheel$",
+  "mirrors": {
+   "side": [
+    0.86,
+    1.08,
+    0.6
+   ],
+   "inner": [
+    0.05,
+    1.25,
+    0.46
+   ],
+   "inner_size": [
+    0.2,
+    0.065
+   ]
+  }
+ },
+ "taxi": {
+  "name": "Mercedes W123 \"Service\"",
+  "type": "Classic Lebanese taxi",
+  "model": "res://assets/cars/taxi.glb",
+  "L": 4.73,
+  "W": 1.79,
+  "H": 1.44,
+  "wheelbase": 2.8,
+  "track": 1.48,
+  "wheelR": 0.33,
+  "mass": 1400,
+  "power": 53,
+  "torque": 137,
+  "drive": "rwd",
+  "gears": [
+   3.98,
+   2.39,
+   1.46,
+   1.0
+  ],
+  "final": 3.7,
+  "steerMax": 33,
+  "maxRpm": 4800
+ },
+ "sclass": {
+  "name": "Mercedes S-Class",
+  "type": "Wide luxury sedan",
+  "model": "res://assets/cars/sclass.glb",
+  "L": 5.11,
+  "W": 1.89,
+  "H": 1.49,
+  "wheelbase": 3.05,
+  "track": 1.6,
+  "wheelR": 0.34,
+  "mass": 1900,
+  "power": 170,
+  "torque": 315,
+  "drive": "rwd",
+  "gears": [
+   3.87,
+   2.25,
+   1.44,
+   1.0,
+   0.83
+  ],
+  "final": 3.07,
+  "steerMax": 33,
+  "maxRpm": 6200,
+  "mirrors": {
+   "side": [
+    0.95,
+    1.01,
+    0.6
+   ]
+  }
+ },
+ "suv": {
+  "name": "Toyota Land Cruiser",
+  "type": "SUV / 4x4",
+  "model": "res://assets/cars/suv.glb",
+  "L": 4.95,
+  "W": 1.97,
+  "H": 1.91,
+  "wheelbase": 2.85,
+  "track": 1.64,
+  "wheelR": 0.4,
+  "mass": 2600,
+  "power": 227,
+  "torque": 439,
+  "drive": "awd",
+  "gears": [
+   3.33,
+   1.96,
+   1.35,
+   1.0,
+   0.73,
+   0.59
+  ],
+  "final": 3.9,
+  "steerMax": 33,
+  "maxRpm": 5600,
+  "susp": 1.2,
+  "interior": false
+ },
+ "pickup": {
+  "name": "Toyota Hilux (1983)",
+  "type": "Pickup",
+  "model": "res://assets/cars/pickup.glb",
+  "L": 4.69,
+  "W": 1.69,
+  "H": 1.57,
+  "wheelbase": 2.9,
+  "track": 1.42,
+  "wheelR": 0.36,
+  "mass": 1250,
+  "power": 67,
+  "torque": 167,
+  "drive": "rwd",
+  "gears": [
+   3.6,
+   2.1,
+   1.4,
+   1.0
+  ],
+  "final": 4.1,
+  "steerMax": 32,
+  "maxRpm": 5200,
+  "susp": 1.25,
+  "interior": false
+ },
+ "_doc_view": "eye = driver's head [x left, y up, z forward] in metres; steering = regex of the model's steering-wheel materials (turns with the wheel); mirrors = mirror glass positions. Cars without them use estimates from L/W/H. interior: false = the model has no cabin, the driver view sits at the windscreen."
+}
