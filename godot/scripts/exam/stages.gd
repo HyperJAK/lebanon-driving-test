@@ -3,7 +3,8 @@ class_name Stages
 ## A step: {stage, say, hint, enter: Callable(s), check: Callable(s) -> bool (true = done), pass: stop line now allowed}
 ## `s` is the ExamSession (s.car, s.score, s.mem, s.time, s.dt, s.fail(), s.feedback(), s.timer(), s.ask(), s.cockpit()).
 
-const C := CircuitWorld.C
+static var C: Dictionary:                              # the circuit's positions (sized for the car)
+	get: return CircuitWorld.C
 
 static func stopped(s) -> bool:
 	return absf(s.car.speed) < 0.05
@@ -14,10 +15,11 @@ static func first_after(car: Vehicle, a: String, t0: float) -> float:
 			return e.t
 	return -1.0
 
-static func last_of(car: Vehicle, a: String) -> float:
+## Last time the driver did `a` (-1 = not since t0).
+static func last_of(car: Vehicle, a: String, t0 := 0.0) -> float:
 	for i in range(car.action_log.size() - 1, -1, -1):
 		if car.action_log[i].a == a:
-			return car.action_log[i].t
+			return car.action_log[i].t if car.action_log[i].t >= t0 else -1.0
 	return -1.0
 
 static func front(s, line: Dictionary) -> float:
@@ -33,7 +35,7 @@ static func step(stage: String, say: String, check: Callable, hint := "", enter 
 
 static func wait(stage: String, say := "Wait for the examiner…", sec := 1.5) -> Dictionary:
 	var chk = func(s) -> bool:
-		if absf(s.car.speed) > 0.4:
+		if s.car.global_position.distance_to(s.mem.wp) > 0.5:
 			s.fail("Moved before the examiner's signal (non-compliance)")
 			return false
 		if stopped(s):
@@ -41,11 +43,12 @@ static func wait(stage: String, say := "Wait for the examiner…", sec := 1.5) -
 		return s.mem.get("w", 0.0) > sec
 	var enter = func(s) -> void:
 		s.mem.w = 0.0
+		s.mem.wp = s.car.global_position
 	return step(stage, say, chk, "Keep the car still: hold S or use the handbrake", enter)
 
 static func move_off(stage: String, side: String, signal_key: String, blind_key: String) -> Dictionary:
 	var chk = func(s) -> bool:
-		if absf(s.car.speed) < 0.3:
+		if s.car.gear_mode != "D" or s.car.speed < 0.3:
 			return false
 		if signal_key != "" and s.car.indicator != side:
 			s.score.add(signal_key, stage)
@@ -117,6 +120,7 @@ static func stage1() -> Array:
 		return true
 	var prep_in = func(s) -> void:
 		s.mem.t1 = s.car.t
+		s.car.belt = false                     # you got out to inspect the car
 		s.cockpit(true)
 	var start = func(s) -> bool:
 		var c: Vehicle = s.car
@@ -204,23 +208,27 @@ static func stage4() -> Array:
 		s.timer(30.0 - (s.time - m.tU))
 		if s.time - m.tU > 30.0:
 			s.score.add("uturnTime")
-		if absf(c.speed) > 0.3 and absf(c.steer) > 0.15:
+		# each move (forward or back) counts by the side it was mostly steered to, once it is a real move
+		if absf(c.speed) > 0.1:
 			var dir = signf(c.speed)
-			var st = signf(c.steer)
-			var moves: Array = m.moves
-			if moves.is_empty() or moves[-1].dir != dir:
-				if not moves.is_empty() and moves[-1].st == st:
-					s.score.add("uturnSameArc")
-				moves.append({"dir": dir, "st": st})
+			if m.leg.dir != dir:
+				if absf(m.leg.len) > 1.0: m.last = signf(m.leg.turn)
+				m.leg = {"dir": dir, "len": 0.0, "turn": 0.0}
+			m.leg.len += absf(c.speed) * s.dt
+			m.leg.turn += c.steer * absf(c.speed) * s.dt
+			if m.leg.len > 1.5 and absf(m.leg.turn) / m.leg.len > 0.12 and signf(m.leg.turn) == m.last:
+				s.score.add("uturnSameArc")
 		if sin(c.heading()) < -0.85 and stopped(s):
 			s.timer(-1)
 			return true
 		return false
 	var turn_in = func(s) -> void:
 		s.mem.tU = s.time
-		s.mem.moves = []
+		s.mem.leg = {"dir": 0.0, "len": 0.0, "turn": 0.0}
+		s.mem.last = 0.0
 	var at_exit = func(s) -> bool:
-		return stopped(s) and not s.car.hazards and s.car.indicator == "L"
+		var r: Vector2 = Geo.line_rel(s.car.front_bumper(), C.uturn_exit)
+		return stopped(s) and not s.car.hazards and s.car.indicator == "L" and r.x > -8.0 and r.x < 0.3 and absf(r.y) < 4.5
 	var gone = func(s) -> bool:
 		return s.car.global_position.z > C.uturn_exit.z + 1.0
 	return [
@@ -273,8 +281,8 @@ static func stage6() -> Array:
 		var m: Dictionary = s.mem
 		if c.gear_mode == "R" and not m.has("tP"):
 			m.tP = s.time
-			var ind = last_of(c, "indR")
-			var haz = last_of(c, "hazOn")
+			var ind = last_of(c, "indR", m.t6)
+			var haz = last_of(c, "hazOn", m.t6)
 			if not (ind >= 0 and haz > ind and c.hazards):
 				s.score.add("parallelSignalOrder")
 		if m.has("tP"):
@@ -294,8 +302,11 @@ static func stage6() -> Array:
 			s.score.add("parallelNotSecured")
 			return true
 		return false
+	var line_up = stop_at("S6", "Parallel parking: right signal, stop 20-60 cm before the finish line.", C.finish_line, "fin", false, "E right signal on, drive alongside the space and stop 20-60 cm before the finish line")
+	line_up.enter = func(s) -> void:
+		s.mem.t6 = s.car.t - 6.0               # a signal given just before also counts
 	return [
-		stop_at("S6", "Parallel parking: right signal, stop 20-60 cm before the finish line.", C.finish_line, "fin", false, "E right signal on, drive alongside the space and stop 20-60 cm before the finish line"),
+		line_up,
 		step("S6", "Signal off, hazards on, then reverse into the space (30 s).", park, "Signal off, then H hazards on (signal → hazards order, −4) → 2 = R → reverse until the rear right wheel lines up with the right cone → full right lock → when the last cone shows in the left mirror, full left lock → straighten, creep forward a little. 30 s (−3)"),
 		step("S6", "Hazards off, handbrake, P, engine off.", secure, "H off · Space handbrake · 1 = P · I engine off (−2 if not)"),
 		wait("S6"),
@@ -307,12 +318,16 @@ static func stage7() -> Array:
 	var in_d = func(s) -> bool:
 		return s.car.gear_mode == "D"
 	var out = func(s) -> bool:
+		if s.time - s.mem.tLeave > 40.0:       # dawdling in the exam area
+			s.score.add("exitArea")
 		return s.car.global_position.z > C.exit_z
+	var leave_in = func(s) -> void:
+		s.mem.tLeave = s.time
 	return [
 		step("S7", "Exit: start the engine, R, release the handbrake, hazards on, reverse a little with full right lock.", backing, "I start · 2 = R · Space release · H hazards · full right lock and reverse a little, watching the cones", Callable(), {"pass": "finish"}),
 		step("S7", "Hazards off, left signal, D, check mirrors and blind spots, leave the circuit.", in_d, "H off · Q left signal (−5 without) · 4 = D · M mirrors + Z shoulder check (−4 without)"),
 		move_off("S7", "L", "parallelNoSignal", "parallelNoBlind"),
-		step("S7", "Drive out past the FINISH marking.", out, "", _leave_in),
+		step("S7", "Drive out past the FINISH marking.", out, "Within 40 seconds (−4)", leave_in),
 	]
 
 ## No points on the website for this one: the examiner just reminds you (shown as feedback).
@@ -322,13 +337,6 @@ static func _signal_note(stage: String, side: String, text: String) -> Dictionar
 			s.feedback("Examiner: " + text)
 		return true
 	return step(stage, "", chk)
-
-## Leaving the circuit: dawdling in the exam area for 40 s costs 4 points.
-static func _leave_in(s) -> void:
-	s.mem.tLeave = s.time
-	var t = s.get_tree().create_timer(40.0)
-	t.timeout.connect(func() -> void:
-		if not s.ended: s.score.add("exitArea"))
 
 static func full_exam() -> Array:
 	return stage1() + stage2() + stage3() + stage4() + stage5() + stage6() + stage7()

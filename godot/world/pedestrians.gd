@@ -11,7 +11,8 @@ const MODELS := ["m_casual_2", "m_casual_hoodie", "m_suit", "m_worker", "m_beach
 	"w_casual", "w_formal", "w_suit", "w_worker", "w_punk"]
 const SKIN_TONES := ["e8b98f", "d9a066", "c68642", "a8693a", "8d5524", "f1c9a5"]
 static var _scenes: Array = []
-static var _skin_mats := {}
+static var _flat := {}          # model file -> its single-surface mesh
+static var _person_mat: ShaderMaterial
 
 const TOPS := ["f2f2ee", "1f2833", "3d5a80", "8d1c1c", "556b2f", "c9a66b", "2b2b2b", "6c757d", "e5989b", "264653"]
 const BOTTOMS := ["1d3557", "2b2d42", "3a3a3a", "6b4f3a", "a8a8a0", "14213d"]
@@ -26,6 +27,7 @@ static var _mats := {}
 static var _meshes := {}
 var _roads: Array = []        # roads with sidewalks
 var _t := 0.0
+var _tick := 0
 
 func build(w: OsmWorld, t: TrafficSystem, count: int) -> void:
 	world = w; traffic = t
@@ -88,25 +90,44 @@ static func _model_figure(rng: RandomNumberGenerator) -> Dictionary:
 	var model: Node3D = _scenes[rng.randi() % _scenes.size()].instantiate()
 	model.scale = Vector3.ONE * rng.randf_range(0.86, 0.97)      # the models are ~1.86 m tall
 	body.add_child(model)
-	# skin tone variety: swap the "Skin" materials
-	var tone: String = SKIN_TONES[rng.randi() % SKIN_TONES.size()]
-	for mi in model.find_children("*", "MeshInstance3D", true, false):
-		for i in mi.mesh.get_surface_count():
-			var m: Material = mi.mesh.surface_get_material(i)
-			if m and m.resource_name.begins_with("Skin"):
-				var key := tone + m.resource_name
-				if not _skin_mats.has(key):
-					var d: StandardMaterial3D = m.duplicate()
-					d.albedo_color = Color(tone) * (0.85 if m.resource_name == "Skin_Darker" else 1.0)
-					_skin_mats[key] = d
-				mi.set_surface_override_material(i, _skin_mats[key])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_flatten(model, Color(SKIN_TONES[rng.randi() % SKIN_TONES.size()]))
 	var ap: AnimationPlayer = model.find_children("*", "AnimationPlayer", true, false)[0]
 	for a in ["Walk", "Idle", "Idle_Neutral"]:
 		if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	ap.play("Idle")
-	ap.seek(rng.randf() * 2.0)
+	ap.seek(rng.randf() * 2.0, true)
 	return {"node": body, "parts": {"anim": ap, "idle": "Idle" if rng.randf() < 0.5 else "Idle_Neutral"}}
+
+## A model comes as four meshes with a dozen flat-coloured materials. Drawn as one surface instead, with the
+## colours in the vertices and the skin tone set per person.
+static func _flatten(model: Node3D, tone: Color) -> void:
+	var key := model.scene_file_path
+	var all := model.find_children("*", "MeshInstance3D", true, false)
+	if not _flat.has(key):
+		var surfaces := []
+		for mi in all:
+			if mi.name == "Pistol": continue                # the suit model comes armed
+			for i in mi.mesh.get_surface_count():
+				var arr: Array = mi.mesh.surface_get_arrays(i)
+				var m: StandardMaterial3D = mi.mesh.surface_get_material(i)
+				var c := m.albedo_color
+				c.a = 1.0
+				if m.resource_name.begins_with("Skin"): c.a = 0.42 if m.resource_name == "Skin_Darker" else 0.5
+				var cols := PackedColorArray(); cols.resize(arr[Mesh.ARRAY_VERTEX].size()); cols.fill(c)
+				arr[Mesh.ARRAY_COLOR] = cols
+				surfaces.append(arr)
+		_flat[key] = MeshUtil.join(surfaces, [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS])
+	if _person_mat == null:
+		_person_mat = ShaderMaterial.new()
+		_person_mat.shader = load("res://world/shaders/person.gdshader")
+	var body: MeshInstance3D = all[0]
+	body.mesh = _flat[key]
+	for i in body.get_surface_override_material_count(): body.set_surface_override_material(i, null)
+	body.material_override = _person_mat
+	body.set_instance_shader_parameter("skin", tone)
+	body.visibility_range_end = 200.0
+	for mi in all.slice(1): mi.free()
 
 static func _block_figure(rng: RandomNumberGenerator) -> Dictionary:
 	if _meshes.is_empty():
@@ -133,12 +154,15 @@ static func _block_figure(rng: RandomNumberGenerator) -> Dictionary:
 	return {"node": body, "parts": parts}
 
 ## Walk cycle: amp 0 = standing. Models play Walk / Idle; block figures swing their limbs.
-static func animate(parts: Dictionary, phase: float, amp: float, speed := 1.3) -> void:
+## dt: time since the last call (models are posed only here, so far-away people cost less).
+static func animate(parts: Dictionary, phase: float, amp: float, speed := 1.3, dt := 0.0) -> void:
 	if parts.has("anim"):
 		var ap: AnimationPlayer = parts.anim
 		var want: String = "Walk" if amp > 0.0 else parts.idle
 		if ap.current_animation != want: ap.play(want, 0.25)
 		ap.speed_scale = speed / 1.25 if amp > 0.0 else 1.0
+		var cam := ap.get_viewport().get_camera_3d() if ap.is_inside_tree() else null     # too small to see moving
+		if cam == null or cam.global_position.distance_squared_to((ap.get_parent() as Node3D).global_position) < 6400.0: ap.advance(dt)
 		return
 	var sw := sin(phase) * amp
 	parts.legL.rotation.x = lerp_angle(parts.legL.rotation.x, sw, 0.5)
@@ -157,14 +181,18 @@ func _place(p: Dictionary, initial := false) -> void:
 		var dist := c.distance_to(centre)
 		if dist > (160.0 if initial else 150.0) or (not initial and (dist < 40.0 or traffic.seen(c))): continue
 		if initial and dist < 12.0: continue
-		p.road = ri; p.d = d
-		p.side = 1.0 if _rng.randf() < 0.5 else -1.0
-		p.off = r.w / 2.0 + _rng.randf_range(1.7, 2.8)   # inside the parked cars
+		var spot := {"road": ri, "d": d, "side": 1.0 if _rng.randf() < 0.5 else -1.0, "off": r.w / 2.0 + _rng.randf_range(2.1, 2.9)}   # inside the parked cars
+		if not _walkable(_pos(spot)): continue
+		p.merge(spot, true)
 		p.dir = 1.0 if _rng.randf() < 0.5 else -1.0
 		p.wait = _rng.randf_range(0.0, 6.0) if _rng.randf() < 0.3 else 0.0
-		if not _walkable(_pos(p)): continue
-		_apply(p, 0.0)
+		p.node.visible = true
+		p.placed = true
+		_apply(p, 0.0, false)
 		return
+	if not p.get("placed", false):                       # nowhere to go yet: stay out of the world and try again later
+		p.node.visible = false
+		p.node.position = Vector3(0, -200, 0)
 
 func _pos(p: Dictionary) -> Vector3:
 	var c: Vector3 = traffic.point_at(p.road, p.d)
@@ -174,13 +202,27 @@ func _pos(p: Dictionary) -> Vector3:
 	return q
 
 func _walkable(q: Vector3) -> bool:
-	return not world.on_road(q, -1, 0.4)
+	return not world.on_road(q, -1, 0.9)
 
-func _physics_process(dt: float) -> void:
-	_t += dt
-	var check := int(_t) != int(_t - dt)
+## Once per drawn frame for people close by; the further away, the less often (with a bigger step).
+func _process(delta: float) -> void:
+	var step := minf(delta, 0.1)
+	_t += step
+	_tick += 1
 	var centre: Vector3 = traffic._centre()
-	for p in people:
+	for i in people.size():
+		var p: Dictionary = people[i]
+		p.lag = p.get("lag", 0.0) + step
+		var away: float = p.node.global_position.distance_squared_to(centre)
+		if (i + _tick) % (1 if away < 1600.0 else (2 if away < 4900.0 else 5)): continue
+		var dt: float = p.lag
+		p.lag = 0.0
+		p.look = p.get("look", 0.0) + dt                     # once a second: still near the player?
+		var check: bool = p.look > 1.0
+		if check: p.look = 0.0
+		if not p.get("placed", false):
+			if check: _place(p)
+			continue
 		var moving: bool = p.wait <= 0.0
 		if not moving:
 			p.wait -= dt
@@ -196,13 +238,13 @@ func _physics_process(dt: float) -> void:
 				if _rng.randf() < 0.4: p.wait = _rng.randf_range(1.0, 5.0)
 			elif _rng.randf() < dt * 0.02:
 				p.wait = _rng.randf_range(2.0, 10.0)         # stop to look at a shop / chat
-		_apply(p, dt if moving else 0.0)
+		_apply(p, dt, moving)
 		if check and p.node.global_position.distance_to(centre) > 170.0 and not traffic.seen(p.node.global_position):
 			_place(p)
 
-func _apply(p: Dictionary, dt: float) -> void:
-	var q := _pos(p)
-	var f: Vector3 = traffic.dir_at(p.road, p.d) * p.dir
-	p.node.global_transform = Transform3D(Basis.looking_at(-f, Vector3.UP), q)
-	if dt > 0.0: p.phase += dt * p.speed * 4.2
-	Pedestrians.animate(p.parts, p.phase, 0.45 if dt > 0.0 else 0.0, p.speed)
+func _apply(p: Dictionary, dt: float, moving: bool) -> void:
+	if moving or dt <= 0.0:
+		var f: Vector3 = traffic.dir_at(p.road, p.d) * p.dir
+		p.node.global_transform = Transform3D(Basis.looking_at(-f, Vector3.UP), _pos(p))
+	if moving: p.phase += dt * p.speed * 4.2
+	Pedestrians.animate(p.parts, p.phase, 0.45 if moving else 0.0, p.speed, dt)

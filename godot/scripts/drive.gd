@@ -24,7 +24,11 @@ func _ready() -> void:
 	WorldSetup.create(self, night)
 	session = ExamSession.new()
 	session.scn = scn
+	var specs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cars.json"))
+	var id = Game.arg("--car", Settings.selected_car) if Game.autotest else Settings.selected_car
+	var spec: Dictionary = specs.get(id, specs["picanto"])
 	if scn.map == "circuit":
+		CircuitWorld.fit(spec)
 		world = CircuitWorld.new()
 		add_child(world)
 		world.build()
@@ -38,23 +42,22 @@ func _ready() -> void:
 		traffic.night = night
 		add_child(traffic)
 		traffic.build(world, TRAFFIC.get(Settings.preset, 10))
+		session.traffic = traffic
+		session.place = scn.place.call(session)
 		var details = StreetDetails.new()
 		add_child(details)
-		details.build(world, traffic, {"low": 0, "medium": 1}.get(Settings.preset, 2))
+		details.build(world, traffic, {"low": 0, "medium": 1}.get(Settings.preset, 2), session.place.road if scn.get("keep_clear", false) else -1)
 		peds = Pedestrians.new()
 		add_child(peds)
 	session.world = world
 	session.traffic = traffic
 	# player car
-	var specs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cars.json"))
-	var id = Game.arg("--car", Settings.selected_car) if Game.autotest else Settings.selected_car
 	car = Vehicle.new()
-	car.setup(id, specs.get(id, specs["picanto"]))
+	car.setup(id, spec)
 	if scn.map == "circuit":
-		var sp: Array = scn.spawn
+		var sp: Array = scn.spawn.call() if scn.spawn is Callable else scn.spawn
 		car.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(sp[2])), Vector3(sp[0], 0.5, sp[1]))
 	else:
-		session.place = scn.place.call(session)
 		var xf = traffic.lane_xform(session.place.road, session.place.d, session.place.dir)
 		car.transform = xf.translated(Vector3.UP * 0.5)
 		traffic.player = car
@@ -66,6 +69,7 @@ func _ready() -> void:
 	var extra: Dictionary = scn.get("state_extra", {})
 	if extra.has("lights"): car.lights = extra.lights
 	if night: car.lights = extra.get("lights", 1)
+	car.night = night
 	if extra.has("start_speed"): car.linear_velocity = car.global_transform.basis.z * extra.start_speed
 	cam = ChaseCamera.new(); cam.target = car; add_child(cam); cam.make_current()
 	mirrors = Mirrors.attach(car)
@@ -75,17 +79,18 @@ func _ready() -> void:
 	hud = ExamHud.new(); hud.session = session; add_child(hud)
 	session.finished.connect(_on_finished)
 	add_child(session)
-	session.begin()
 	_on_cam_mode(cam.mode)
+	cam.place()
+	session.begin()
 	if Game.autotest: _autotest()
 
 ## Mirrors render only when they can be seen: in the driver's seat, or as the HUD strip in outside views.
 func _on_cam_mode(m: int) -> void:
 	if mirrors == null: return
-	var cabin: bool = m == 1 and car.spec.get("interior", true)
-	var hud_strip: bool = not cabin and Settings.o.hud_mirrors
-	mirrors.set_active(cabin or hud_strip)
-	mirrors.set_overlay(cabin)
+	var seated: bool = m == 1
+	var hud_strip: bool = not seated and Settings.o.hud_mirrors
+	mirrors.driver_cam = cam if seated else null
+	mirrors.set_active(seated or hud_strip)
 	hud.show_mirrors(mirrors if hud_strip else null)
 
 ## The mouse steers the camera while driving and is freed whenever a menu, quiz or the checklist is open.

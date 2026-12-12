@@ -45,7 +45,7 @@ static func circuit(s) -> void:
 		if tipped:
 			s.fail("Knocked over a cone")
 			return
-		if d < 0.17 + 0.12:
+		if d < 0.2:                            # the edge of its base
 			s.score.add("touchCone", str(s.world.cones.find(cone)))
 	if car.kmh() > 20.0:
 		s.score.add("speedTamper", tag)
@@ -73,24 +73,29 @@ static func road(s) -> void:
 	if tr == null: return
 	var fb = car.front_bumper()
 	# traffic lights, stop signs, zebras: detect the bumper crossing the line
-	for i in tr.lines.size():
-		var ln: Dictionary = tr.lines[i]
+	var near: Array = tr.lines_near(fb)
+	if not is_same(near, m.get("near")):          # moved on: forget the lines left behind
+		for ln in m.get("near", []):
+			if not near.has(ln): m.erase("L%d" % ln.i)
+		m.near = near
+	for ln in near:
 		if Geo.aligned(car, ln.h) < 0.5:
 			continue
 		var r = Geo.line_rel(fb, ln)
-		var key = "L%d" % i
+		var key = "L%d" % ln.i
 		if absf(r.y) > ln.hw:
 			m.erase(key)
 			continue
 		if ln.kind == "stop" and r.x > -7.0 and r.x < 0.5:
 			m["min" + key] = minf(m.get("min" + key, 99.0), absf(car.speed))
-		if m.has(key) and m[key] < 0.0 and r.x >= 0.0:
+		if m.has(key) and m[key] < 0.0 and r.x >= 0.0 and tr.is_on(ln.road, car.global_position - car.global_transform.basis.z * car.spec.L * 0.3):      # not the line of a road beside yours
 			match ln.kind:
 				"light":
 					if ln.ref.state == "R": s.fail("Ran a red traffic light")
 				"stop":
 					if m.get("min" + key, 99.0) > 0.3: s.score.add("stopSign", "%s:%d" % [key, int(t / 20.0)])
 					m.erase("min" + key)
+					if _cut_off(car, tr): s.score.add("noYield", "%s:%d" % [key, int(t / 10.0)])
 				"zebra":
 					if ln.ref.busy(): s.score.add("noYieldPed", "%s:%d" % [key, int(t / 15.0)])
 		m[key] = r.x
@@ -99,31 +104,49 @@ static func road(s) -> void:
 	m.wrong = (m.get("wrong", 0.0) + s.dt) if side > 0.6 and absf(car.speed) > 1.0 else 0.0
 	if m.wrong > 1.0:
 		s.score.add("wrongSide", str(int(t / 15.0)))
-	# indicator when turning at junctions
+	# indicator when turning at junctions. A turn is leaving by a road that points another way than the one you came
+	# on: following a road through its own bend needs no signal. It counts if it was on at any time before or during.
 	var j: int = tr.junction_at(car.global_position)
+	if m.has("J"):
+		m.J.ind[car.indicator] = true
+		var c: Vector3 = tr.junctions[m.J.id].pos
+		var out: bool = j < 0 and Vector2(c.x - car.global_position.x, c.z - car.global_position.z).length() > tr.junctions[m.J.id].r + 3.0
+		if out or (j >= 0 and j != m.J.id):
+			var a: Array = m.J.from
+			var b := _road_under(car, tr)
+			var dh := 0.0
+			if not a.is_empty() and not b.is_empty() and _on_junction(tr, m.J.id, a[0]) and _on_junction(tr, m.J.id, b[0]):
+				dh = tr.turn_angle(m.J.id, a[0], a[1], b[0], b[1])
+			if absf(dh) > 0.8 and not m.J.ind.has("L" if dh > 0 else "R"):
+				s.score.add("noSignalTurn", "J%d:%d" % [m.J.id, int(t)])
+			m.on_road = b
+			m.erase("J")
+	elif j < 0: m.on_road = _road_under(car, tr)
 	if j >= 0 and not m.has("J"):
-		m.J = {"id": j, "h": car.heading(), "ind": car.indicator if car.indicator != "" else ("L" if car.did("indL", 3.0) else ("R" if car.did("indR", 3.0) else ""))}
-	elif j < 0 and m.has("J"):
-		var dh = wrapf(car.heading() - m.J.h, -PI, PI)
-		if absf(dh) > 0.8 and m.J.ind != ("L" if dh > 0 else "R"):
-			s.score.add("noSignalTurn", "J%d:%d" % [m.J.id, int(t)])
-		m.erase("J")
-	# give way: entering a STOP / give-way junction while a car with priority is close
-	var yz: int = tr.yield_zone_at(car.global_position)
-	if yz >= 0 and not m.has("Y%d" % yz) and car.speed > 0.5:
-		m["Y%d" % yz] = true
-		for v in tr.cars:
-			var other: Vehicle = v.car
-			if other.speed < 2.0: continue
-			var d = car.global_position - other.global_position
-			if d.length() < 30.0 and d.normalized().dot(other.global_transform.basis.z) > 0.5:
-				s.score.add("noYield", "Y%d:%d" % [yz, int(t / 10.0)])
-				break
-	elif yz < 0:
-		for k in m.keys():
-			if str(k).begins_with("Y"): m.erase(k)
+		m.J = {"id": j, "from": m.get("on_road", []), "ind": {car.indicator: true}}
+		if car.did("indL", 3.0): m.J.ind["L"] = true
+		if car.did("indR", 3.0): m.J.ind["R"] = true
 	if car.did("horn", 0.02) and not s.scn.get("allow_horn", false):
 		s.score.add("horn", str(int(t / 10.0)))
+
+## [road, direction of travel along it] under the car, or [] off the road.
+static func _road_under(car: Vehicle, tr) -> Array:
+	var n: Dictionary = tr.nearest_road(car.global_position)
+	if n.is_empty(): return []
+	return [n.road, 1 if n.dir.dot(car.global_transform.basis.z) > 0.0 else -1]
+
+static func _on_junction(tr, ji: int, ri: int) -> bool:
+	return tr.junctions[ji].legs.any(func(l): return l[0] == ri)
+
+## Pulling out from a STOP line in front of a car on the main road: one that would be here within 3 seconds.
+## Cars following you, or standing at their own line, don't count.
+static func _cut_off(car: Vehicle, tr) -> bool:
+	for v in tr.cars:
+		var o: Vehicle = v.car
+		if o.speed < 2.0 or Geo.aligned(car, o.heading()) > 0.7: continue
+		var d := car.front_bumper() - o.global_position
+		if absf(d.y) < 4.0 and d.length() < o.speed * 3.0 and d.normalized().dot(o.global_transform.basis.z) > 0.6: return true
+	return false
 
 static func night(s) -> void:
 	var car: Vehicle = s.car

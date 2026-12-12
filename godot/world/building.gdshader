@@ -62,8 +62,15 @@ void fragment() {
 	// shop sign boards above the shopfronts (bright colours with fake lettering)
 	float sign_zone = shop && uv.y > 2.85 && uv.y < 3.5 ? step(0.08, f.x) * step(f.x, 0.92) * step(0.35, hash12(id + 9.0)) : 0.0;
 	vec3 sign_col = 0.5 + 0.5 * cos(6.2831 * (hash12(id + 13.0) + vec3(0.0, 0.33, 0.67)));
-	float letters = step(0.5, vnoise(vec2(uv.x * 7.0, floor(uv.y * 9.0) * 3.1 + id.x))) * step(3.0, uv.y) * step(uv.y, 3.35);
-	col = mix(col, mix(sign_col, vec3(0.97), letters * step(0.15, abs(f.x - 0.5))), sign_zone);
+	// lettering: upright strokes joined by a few bars, in words of random length, so it reads as writing
+	vec2 lp = vec2(uv.x / 0.2, (uv.y - 3.02) / 0.3);
+	vec2 lf = vec2(fract(lp.x), lp.y);
+	float lh = hash12(vec2(floor(lp.x), id.x + 21.0));
+	float stroke = step(abs(lf.x - 0.28), 0.1) + step(abs(lf.x - 0.66), 0.1) * step(0.35, lh)
+		+ step(0.18, lf.x) * step(lf.x, 0.76) * (step(0.84, lf.y) * step(0.3, fract(lh * 7.0)) + step(lf.y, 0.16) * step(0.4, fract(lh * 13.0)) + step(abs(lf.y - 0.5), 0.08) * step(0.5, fract(lh * 29.0)));
+	float letters = clamp(stroke, 0.0, 1.0) * step(0.0, lp.y) * step(lp.y, 1.0) * step(0.16, lh);
+	letters *= 1.0 - smoothstep(0.25, 0.6, fwidth(lp.x));              // too far away to read: plain board
+	col = mix(col, mix(sign_col * 0.75, vec3(0.95), letters * step(0.16, f.x) * step(f.x, 0.84)), sign_zone);
 	// rain streaks under windows and grime toward the ground
 	float streak = smoothstep(0.55, 0.85, vnoise(vec2(uv.x * 2.5, uv.y * 0.15 + bseed * 9.0))) * (1.0 - win);
 	col *= 1.0 - streak * (kind == 2 ? 0.35 : 0.18);

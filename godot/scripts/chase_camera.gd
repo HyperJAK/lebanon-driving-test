@@ -53,6 +53,12 @@ func set_mode(m: int) -> void:
 	_snap = true
 	mode_changed.emit(mode)
 
+## Go to where the current mode wants the camera at once (the game may be paused before the first physics tick).
+func place() -> void:
+	_snap = true
+	_physics_process(0.0)
+	_snap = true
+
 func _physics_process(dt: float) -> void:
 	if target == null: return
 	if Input.is_action_just_pressed("camera"):
@@ -112,7 +118,6 @@ func _driver(dt: float, xf: Transform3D, s: Dictionary, quick: float) -> void:
 	var la: Vector3 = xf.basis.inverse() * acc
 	_lean = _lean.lerp((Vector3(-la.x, 0, -la.z) * 0.004).limit_length(0.05), 1.0 - exp(-dt * 4.0))
 	var eye: Vector3 = Mirrors.eye_point(s)
-	if not s.get("interior", true): eye = Vector3(eye.x, s.H + 0.02, s.L * 0.08)   # no cabin model: windscreen view
 	var over := clampf((absf(yaw) - 1.2) / 1.2, 0.0, 1.0)
 	eye += Vector3(signf(yaw) * over * 0.12, 0.02 * over, -0.08 * over) + _lean
 	var b: Basis = xf.basis * Basis(Vector3.UP, yaw + PI) * Basis(Vector3.RIGHT, _head_pitch - 0.06)

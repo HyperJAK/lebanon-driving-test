@@ -45,7 +45,7 @@ static func label(text: String, size := 18, color := TEXT, wrap := false) -> Lab
 static func button(text: String, cb: Callable, primary := false) -> Button:
 	var b = Button.new()
 	b.text = text
-	b.pressed.connect(cb)
+	if cb.is_valid(): b.pressed.connect(cb)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if primary:
 		var sb: StyleBoxFlat = theme().get_stylebox("normal", "Button").duplicate()
