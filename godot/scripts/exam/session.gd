@@ -35,12 +35,18 @@ func begin() -> void:
 		if b is Vehicle and absf(car.speed) < 1.0:
 			toast.emit("Another car hit you while you were stopped", "info")
 			return
+		if b.is_in_group("pedestrian") and absf(car.speed) < 0.3: return      # they walked into a standing car
 		fail("Hit a pedestrian" if b.is_in_group("pedestrian") else "Accident / collision"))
-	car.driver_action.connect(func(a: String) -> void:
-		if a == "wrongGear": score.add("wrongGear", stage_tag + str(int(time / 5.0))))
+	car.driver_action.connect(_on_driver_action)
 	if scn.has("setup"): scn.setup.call(self)
 	steps = scn.steps.call(self)
 	_next()
+
+func _on_driver_action(a: String) -> void:
+	match a:
+		"wrongGear": score.add("wrongGear", stage_tag + str(int(time / 5.0)))
+		"shiftLock": feedback("Hold the brake (S) to move the lever out of P")
+		"noStart": feedback("Shift to P or N to start the engine")
 
 func _next() -> void:
 	if step.has("exit") and step.exit.is_valid(): step.exit.call(self)
@@ -52,7 +58,7 @@ func _next() -> void:
 	step = steps[si]
 	stage_tag = step.get("stage", "")
 	if step.has("pass"): passed[step.pass] = true
-	say.emit(step.get("say", ""), step.get("hint", ""), stage_tag)
+	if step.get("say", "") != "": say.emit(step.say, step.get("hint", ""), stage_tag)
 	var enter: Callable = step.get("enter", Callable())
 	if enter.is_valid(): enter.call(self)
 
@@ -81,6 +87,11 @@ func car_d() -> float: return traffic.dist_along(place.road, car.global_position
 
 ## Pause the drive, run a quiz, call done(results) when finished.
 func ask(items: Array, opts: Dictionary, done: Callable) -> void:
+	if time < 0.5:                           # just started: let the car settle on its wheels before everything freezes
+		var had: bool = car.controls_enabled
+		car.controls_enabled = false
+		await get_tree().create_timer(0.8, false, true).timeout
+		car.controls_enabled = had
 	get_tree().paused = true
 	var r: Array = await Quiz.run(get_parent(), items, opts)
 	get_tree().paused = false

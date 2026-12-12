@@ -15,8 +15,7 @@ static func attach(car: Vehicle) -> void:
 		lights.append([m, ol])
 	car.add_child(bar)
 	var snd = AudioStreamPlayer3D.new()
-	var gen = AudioStreamGenerator.new(); gen.mix_rate = 22050.0; gen.buffer_length = 0.1
-	snd.stream = gen; snd.unit_size = 25.0; snd.volume_db = -4.0
+	snd.stream = Sfx.generator(); snd.unit_size = 25.0; snd.volume_db = -4.0
 	car.add_child(snd); snd.play()
 	var phase = [0.0, 0.0]
 	var t = Timer.new(); t.wait_time = 0.02; t.autostart = true; car.add_child(t)

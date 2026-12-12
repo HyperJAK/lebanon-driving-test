@@ -9,7 +9,8 @@ var type = "stop"
 
 const R := Color("dd2222"); const B := Color("1d5bbf"); const W := Color.WHITE; const K := Color("111111")
 
-## Texture of a sign (cached). Needs any node in the tree as `host` to own the off-screen viewport.
+## Texture of a sign (cached). The off-screen viewport that holds the picture lives under the root window, because the
+## cache outlives the scene: owned by the scene, every sign would be blank from the second drive on.
 static func texture(type_: String, host: Node) -> Texture2D:
 	if _cache.has(type_): return _cache[type_]
 	var vp = SubViewport.new()
@@ -18,7 +19,7 @@ static func texture(type_: String, host: Node) -> Texture2D:
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var art = SignArt.new(); art.type = type_; art.size = Vector2(256, 256)
 	vp.add_child(art)
-	host.add_child(vp)
+	host.get_tree().root.add_child.call_deferred(vp)
 	_cache[type_] = vp.get_texture()
 	return _cache[type_]
 

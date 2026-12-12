@@ -13,7 +13,11 @@ uniform vec3 tint : source_color = vec3(0.55, 0.55, 0.56);
 uniform float wet = 0.0;
 varying vec3 wpos;
 
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	TANGENT = vec3(1.0, 0.0, 0.0);        // the textures are laid out in world x / z
+	BINORMAL = vec3(0.0, 0.0, -1.0);
+}
 
 float tracks(float lat, float c) {
 	return smoothstep(0.42, 0.0, abs(lat - c - 0.78)) + smoothstep(0.42, 0.0, abs(lat - c + 0.78));
@@ -45,8 +49,8 @@ void fragment() {
 	t = clamp(t, 0.0, 1.0) * (1.0 - fresh) * own;
 	col *= 1.0 - 0.12 * t;
 	// dusty gutters along the kerbs
-	float edge = smoothstep(w * 0.5 - 0.9, w * 0.5, abs(lat)) * own;
-	col = mix(col, vec3(0.45, 0.42, 0.37) * (0.8 + 0.4 * vnoise(wpos.xz * 1.3)), edge * 0.55);
+	float edge = smoothstep(w * 0.5 - 0.55, w * 0.5, abs(lat) + 0.25 * (vnoise(wpos.xz * 0.8) - 0.5)) * own;
+	col = mix(col, vec3(0.25, 0.23, 0.2) * (0.7 + 0.5 * vnoise(wpos.xz * 1.3)), edge * 0.45);
 	// cracks and oil stains
 	float n = vnoise(wpos.xz * 0.9);
 	float crack = (1.0 - smoothstep(0.0, 0.02, abs(n - 0.5))) * smoothstep(0.55, 0.7, fbm(wpos.xz * 0.07 + 5.0)) * (1.0 - fresh);
@@ -54,7 +58,7 @@ void fragment() {
 	float oil = smoothstep(0.68, 0.8, fbm(wpos.xz * 0.35)) * (1.0 - t) * (1.0 - edge);
 	col *= 1.0 - 0.35 * oil;
 	ALBEDO = col;
-	ROUGHNESS = clamp(arm.g * (1.0 - 0.22 * t - 0.25 * oil) * (1.0 - wet * 0.7), 0.05, 1.0);
+	ROUGHNESS = clamp(arm.g * (1.0 - 0.08 * t - 0.25 * oil) * (1.0 - wet * 0.7), 0.05, 1.0);
 	AO = arm.r;
 	NORMAL_MAP = texture(normal_tex, uvw).rgb;
 	NORMAL_MAP_DEPTH = 1.0 - 0.6 * fresh;

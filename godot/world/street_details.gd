@@ -13,9 +13,12 @@ var world: OsmWorld
 var traffic: TrafficSystem
 var _rng := RandomNumberGenerator.new()
 var _bld_grid := {}
+var _no_parking := -1
 
-func build(w: OsmWorld, t: TrafficSystem, level: int) -> void:
+## no_parking: a road to keep free of parked cars, where a scenario needs the space (-1 = none).
+func build(w: OsmWorld, t: TrafficSystem, level: int, no_parking := -1) -> void:
 	world = w; traffic = t
+	_no_parking = no_parking
 	_rng.seed = 5
 	_index_buildings()
 	_parked_cars(0.33 if level >= 2 else 0.18)
@@ -49,65 +52,45 @@ func _near_line(p: Vector3, r: float) -> bool:
 		if Vector2(ln.x - p.x, ln.z - p.z).length() < r: return true
 	return false
 
-## Instances split into map chunks so far-away ones are culled (visibility range per chunk).
-func _chunked(mesh: Mesh, xforms: Array, colors: Array = [], range_end := 380.0, shadows := true) -> void:
-	var groups := {}
-	for i in xforms.size():
-		var o: Vector3 = xforms[i].origin
-		var k := Vector2i(floori(o.x / CHUNK), floori(o.z / CHUNK))
-		if not groups.has(k): groups[k] = [[], []]
-		groups[k][0].append(xforms[i])
-		if colors.size(): groups[k][1].append(colors[i])
-	for k in groups:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = colors.size() > 0
-		mm.mesh = mesh
-		mm.instance_count = groups[k][0].size()
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, groups[k][0][i])
-			if mm.use_colors: mm.set_instance_color(i, groups[k][1][i])
-		var mmi := MultiMeshInstance3D.new(); mmi.multimesh = mm
-		mmi.visibility_range_end = range_end
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mmi)
-
-## One mesh holding every surface of a car model (body + wheels), for cheap MultiMesh parked cars.
-static func merged_car(path: String) -> ArrayMesh:
-	var root: Node3D = (load(path) as PackedScene).instantiate()
-	var out := ArrayMesh.new()
-	for mi in root.find_children("*", "MeshInstance3D", true, false):
-		var xf := Transform3D.IDENTITY
-		var n: Node = mi
-		while n != root:
-			if n is Node3D: xf = (n as Node3D).transform * xf
-			n = n.get_parent()
-		var mesh: Mesh = mi.mesh
-		for i in mesh.get_surface_count():
-			var arr := mesh.surface_get_arrays(i)
-			for ci in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_CUSTOM2, Mesh.ARRAY_CUSTOM3, Mesh.ARRAY_TANGENT]: arr[ci] = null
-			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			for k in v.size(): v[k] = xf * v[k]
-			arr[Mesh.ARRAY_VERTEX] = v
-			if arr[Mesh.ARRAY_NORMAL] != null:
-				var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-				for k in nn.size(): nn[k] = (xf.basis * nn[k]).normalized()
-				arr[Mesh.ARRAY_NORMAL] = nn
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			var m := mesh.surface_get_material(i)
-			if m and m.resource_name.begins_with("GLASS"): m = Vehicle._glass_mat()
-			out.surface_set_material(out.get_surface_count() - 1, m)
+## The light version of a car (tools/cars/build_lite.gd) as one mesh, wheels included, for parked cars.
+static func merged_car(id: String) -> ArrayMesh:
+	var root: Node3D = (load("res://assets/cars/lite/%s.scn" % id) as PackedScene).instantiate()
+	var surfaces := []
+	for mi in root.get_children():
+		var arr: Array = mi.mesh.surface_get_arrays(0)
+		arr[Mesh.ARRAY_VERTEX] = mi.transform * (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array)
+		arr[Mesh.ARRAY_NORMAL] = Transform3D(mi.transform.basis.orthonormalized()) * (arr[Mesh.ARRAY_NORMAL] as PackedVector3Array)
+		surfaces.append(arr)
 	root.free()
-	return out
+	return MeshUtil.join(surfaces, [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_COLOR, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2])
 
 # ---------------------------------------------------------------- parked cars
+## Nobody parks in a bend: the car would stand across the lane.
+func _in_bend(ri: int, d: float) -> bool:
+	return traffic.dir_at(ri, d - 8.0).angle_to(traffic.dir_at(ri, d + 8.0)) > 0.22
+
+## Would a car here reach more than a hand's width into the lane, of this or any other road?
+func _juts_out(p: Vector3, f: Vector3, left: Vector3, s: Dictionary) -> bool:
+	for z in [-0.5, -0.25, 0.0, 0.25, 0.5]:
+		for x in [-0.5, 0.5]:
+			if world.on_road(p + f * s.L * z + left * s.W * x, -1, -0.4): return true
+	return false
+
+## Corners stay free, so there is room to turn and to see.
+func _near_corner(r: Dictionary, d: float, half: float) -> bool:
+	for jk in r.jk:
+		var j: Dictionary = traffic.junctions[jk[1]]
+		if j.deg >= 3 and absf(r.cum[jk[0]] - d) < j.r + half + 9.0: return true
+	return false
+
 func _parked_cars(chance: float) -> void:
 	var specs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cars.json"))
 	var per_type := {}
+	var paints := {}
 	var body := StaticBody3D.new(); body.add_to_group("obstacle"); add_child(body)
 	for ri in world.data.roads.size():
 		var r: Dictionary = world.data.roads[ri]
-		if not r.walk or float(r.w) < 6.5 or not (r["class"] in ["residential", "tertiary", "unclassified", "secondary", "living_street"]): continue
+		if ri == _no_parking or not r.walk or float(r.w) < 6.5 or not (r["class"] in ["residential", "tertiary", "unclassified", "secondary", "living_street"]): continue
 		var tr: Dictionary = traffic.roads[ri]
 		var w: float = r.w
 		for side in [-1.0, 1.0]:
@@ -120,21 +103,32 @@ func _parked_cars(chance: float) -> void:
 					var c: Vector3 = traffic.point_at(ri, d)
 					var f: Vector3 = traffic.dir_at(ri, d)
 					var left := Vector3(f.z, 0, -f.x)
-					var p: Vector3 = c + left * side * (w / 2.0 + 0.6)       # mostly up on the kerb, Lebanese style
+					var p: Vector3 = c + left * side * (w / 2.0 + 0.8)       # mostly up on the kerb, Lebanese style
 					var ends_ok := not world.on_road(p + f * s.L * 0.5, ri, 2.5) and not world.on_road(p - f * s.L * 0.5, ri, 2.5)
-					if ends_ok and not _near_line(p, 16.0) and not in_building(p.x, p.z, 0.6):
+					if ends_ok and not _in_bend(ri, d) and not _juts_out(p, f, left, s) and not _near_corner(tr, d, s.L * 0.5) and not _near_line(p, 16.0) and not in_building(p.x, p.z, 0.6):
 						var flip := 0.0 if _rng.randf() < 0.75 else PI     # most park facing the traffic flow of their side
 						var yaw := atan2(f.x, f.z) + (PI if side > 0 else 0.0) + flip
 						var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, side * 0.05)
 						var xf := Transform3D(basis, Vector3(p.x, world.height_at(p.x, p.z) + 0.07, p.z))
-						if not per_type.has(id): per_type[id] = []
+						if not per_type.has(id): per_type[id] = []; paints[id] = []
 						per_type[id].append(xf)
+						paints[id].append(Vehicle.street_paint(id, _rng))
 						var cs := CollisionShape3D.new(); var bs := BoxShape3D.new()
 						bs.size = Vector3(s.W * 0.95, s.H * 0.7, s.L * 0.95); cs.shape = bs
 						cs.transform = xf.translated_local(Vector3(0, s.H * 0.4, 0)); body.add_child(cs)
 				d += step
+	# a two-box body + cabin casts the shadow: cheaper than drawing the car again for every shadow cascade
 	for id in per_type:
-		_chunked(merged_car(specs[id].model), per_type[id], [], 260.0)
+		MeshUtil.chunked(self, merged_car(id), per_type[id], paints[id], 260.0, false, 60.0, false, 0.0, true, Vehicle.parked_mat())
+		MeshUtil.chunked(self, _shadow_proxy(specs[id]), per_type[id], [], 160.0, true, CHUNK, true)
+
+## Shadow caster for a parked car: lower body box plus a narrower cabin box, sized from the car spec.
+static func _shadow_proxy(s: Dictionary) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	for b in [[Vector3(s.W * 0.94, s.H * 0.5, s.L * 0.94), s.H * 0.3], [Vector3(s.W * 0.8, s.H * 0.42, s.L * 0.5), s.H * 0.74]]:
+		var bm := BoxMesh.new(); bm.size = b[0]
+		st.append_from(bm, 0, Transform3D(Basis(), Vector3(0, b[1], -s.L * 0.04)))
+	return st.commit()
 
 # ---------------------------------------------------------------- overhead cables
 func _cables() -> void:
@@ -183,7 +177,7 @@ func _cables() -> void:
 		xs.append(p.translated(Vector3(0, 4.2, 0)))
 		var cs := CollisionShape3D.new(); var sh := CylinderShape3D.new(); sh.radius = 0.14; sh.height = 8.4
 		cs.shape = sh; cs.transform = p.translated(Vector3(0, 4.2, 0)); body.add_child(cs)
-	_chunked(pm, xs)
+	MeshUtil.chunked(self, pm, xs)
 
 ## A sagging cable from a to b (catenary-like parabola), as two crossed thin strips.
 func _wire(st: SurfaceTool, a: Vector3, b: Vector3, sag: float) -> void:
@@ -206,7 +200,7 @@ func _scatter(spacing: float) -> void:
 	var x0: float = t.x0; var z0: float = t.z0
 	var x1: float = x0 + (t.nx - 1) * t.cell; var z1: float = z0 + (t.nz - 1) * t.cell
 	var bushes: Array = []; var bush_cols: Array = []
-	var olives: Array = []; var pines: Array = []
+	var olives: Array = []; var pines: Array = []; var cypresses: Array = []
 	var z := z0 + 4.0
 	while z < z1 - 4.0:
 		var x := x0 + 4.0
@@ -222,50 +216,22 @@ func _scatter(spacing: float) -> void:
 				if kind < 0.62:
 					var s := _rng.randf_range(0.5, 1.3)
 					bushes.append(Transform3D(b.scaled(Vector3(s, s * _rng.randf_range(0.6, 0.9), s)), Vector3(px, y + 0.2 * s, pz)))
-					bush_cols.append(Color.from_hsv(_rng.randf_range(0.17, 0.27), _rng.randf_range(0.35, 0.6), _rng.randf_range(0.22, 0.4)))
+					bush_cols.append(Color.from_hsv(_rng.randf_range(0.16, 0.27), _rng.randf_range(0.35, 0.65), _rng.randf_range(0.5, 0.85)))
 				elif kind < 0.84:
 					olives.append(Transform3D(b.scaled(Vector3.ONE * _rng.randf_range(0.6, 1.0)), Vector3(px, y, pz)))
+				elif kind < 0.9:
+					cypresses.append(Transform3D(b.scaled(Vector3.ONE * _rng.randf_range(0.8, 1.4)), Vector3(px, y, pz)))
 				else:
 					pines.append(Transform3D(b.scaled(Vector3.ONE * _rng.randf_range(0.8, 1.3)), Vector3(px, y, pz)))
 			x += spacing
 		z += spacing
-	var bm := SphereMesh.new(); bm.radius = 0.9; bm.height = 1.6; bm.radial_segments = 8; bm.rings = 4
-	var bmat := StandardMaterial3D.new(); bmat.vertex_color_use_as_albedo = true; bmat.roughness = 1.0; bm.material = bmat
-	_chunked(bm, bushes, bush_cols, 300.0, false)
-	_chunked(_olive(), olives, [], 420.0)
-	_chunked(_pine(), pines, [], 480.0)
+	MeshUtil.chunked(self, Foliage.mesh("bush"), bushes, bush_cols, 260.0, false, 60.0)
+	MeshUtil.chunked(self, Foliage.mesh("olive"), olives, [], 420.0, true, 60.0)
+	MeshUtil.chunked(self, Foliage.mesh("pine"), pines, [], 480.0, true, 60.0)
+	MeshUtil.chunked(self, Foliage.mesh("cypress"), cypresses, [], 420.0, true, 60.0)
 
 func vnoise(x: float, z: float) -> float:
 	var i := Vector2(floorf(x), floorf(z)); var f := Vector2(x - i.x, z - i.y)
 	var h := func(p: Vector2) -> float: return fposmod(sin(p.dot(Vector2(127.1, 311.7))) * 43758.5453, 1.0)
 	var u := f * f * (Vector2(3, 3) - 2.0 * f)
 	return lerpf(lerpf(h.call(i), h.call(i + Vector2(1, 0)), u.x), lerpf(h.call(i + Vector2(0, 1)), h.call(i + Vector2(1, 1)), u.x), u.y)
-
-func _olive() -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.33, 0.29, 0.24); bark.roughness = 1.0
-	var trunk := CylinderMesh.new(); trunk.top_radius = 0.12; trunk.bottom_radius = 0.24; trunk.height = 1.8; trunk.radial_segments = 6
-	st.set_material(bark); st.append_from(trunk, 0, Transform3D(Basis(Vector3.FORWARD, 0.12), Vector3(0, 0.9, 0)))
-	var mesh := st.commit()
-	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := StandardMaterial3D.new(); leaf.albedo_color = Color(0.36, 0.42, 0.3); leaf.roughness = 0.95
-	st2.set_material(leaf)
-	for blob in [[Vector3(0.1, 2.3, 0), 1.5], [Vector3(-0.8, 2.0, 0.4), 1.0], [Vector3(0.7, 2.1, -0.5), 1.1]]:
-		var sm := SphereMesh.new(); sm.radius = blob[1]; sm.height = blob[1] * 1.3; sm.radial_segments = 8; sm.rings = 4
-		st2.append_from(sm, 0, Transform3D(Basis(), blob[0]))
-	return st2.commit(mesh)
-
-func _pine() -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var bark := StandardMaterial3D.new(); bark.albedo_color = Color(0.3, 0.2, 0.13); bark.roughness = 1.0
-	var trunk := CylinderMesh.new(); trunk.top_radius = 0.1; trunk.bottom_radius = 0.22; trunk.height = 7.0; trunk.radial_segments = 6
-	st.set_material(bark); st.append_from(trunk, 0, Transform3D(Basis(), Vector3(0, 3.5, 0)))
-	var mesh := st.commit()
-	var st2 := SurfaceTool.new(); st2.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := StandardMaterial3D.new(); leaf.albedo_color = Color(0.13, 0.25, 0.13); leaf.roughness = 0.95
-	st2.set_material(leaf)
-	# Mediterranean stone pine: umbrella-shaped crown on a tall trunk
-	for blob in [[Vector3(0, 7.2, 0), 2.6, 1.6], [Vector3(1.0, 6.8, 0.6), 1.6, 1.1], [Vector3(-1.1, 6.9, -0.4), 1.7, 1.1]]:
-		var sm := SphereMesh.new(); sm.radius = blob[1]; sm.height = blob[2]; sm.radial_segments = 10; sm.rings = 4
-		st2.append_from(sm, 0, Transform3D(Basis(), blob[0]))
-	return st2.commit(mesh)

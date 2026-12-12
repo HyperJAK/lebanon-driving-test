@@ -15,6 +15,9 @@ static func create(parent: Node, night: bool) -> Array:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 1.1 if night else 1.05
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.15
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.6
 	env.ssil_enabled = false
